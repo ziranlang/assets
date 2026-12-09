@@ -1,0 +1,4 @@
+{
+  "prepare": "zx_assets_prepare",
+  "native": {"sources": ["native.c"], "packages": []}
+}
