@@ -13,12 +13,13 @@ const index = assetText("assets/speech.txt");
 
 `asset` returns a resource that works anywhere an imported file does: `<img
 src>`, 3D textures and the audio module. Each file is read once and kept as a
-program resource. It returns `undefined` for a missing file, an unknown type
-or an unsafe path (absolute paths, empty, `.` or `..` parts, backslashes or
-control bytes). `assetText` returns a `.txt` file's UTF-8 text.
+program resource. It returns `undefined` for a missing file or an unsafe
+path (absolute paths, empty, `.` or `..` parts, backslashes or control
+bytes). `assetText` returns a `.txt` file's UTF-8 text.
 
-Recognized types: PNG, WebP, AVIF, Opus/Ogg, WAV, text and JSON, up to 64 MiB
-per file (16 MiB for text).
+Recognized types: PNG, WebP, AVIF, Opus/Ogg, WAV, text and JSON; any other
+file opens as `application/octet-stream` bytes for a module that reads them
+(vector art, data). Files are up to 64 MiB (16 MiB for text).
 
 On Linux the native `assets` service reads below the entry's folder, which the
 Tao compiler records in native builds. Packaged installs, the browser and

@@ -82,7 +82,7 @@ static const char *mime_type(const char *path) {
       return types[i].mime;
     }
   }
-  return NULL;
+  return "application/octet-stream";
 }
 
 static unsigned char *read_file(const char *path, size_t limit, size_t *length) {
