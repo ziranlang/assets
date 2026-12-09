@@ -1,9 +1,9 @@
 {
   "bundle": {
     "file": "bundle.tar",
-    "sha256": "61fb16eafeb7f2b4d15770f646c1510c4a660d6453d97019d4c7ca6e3c30b2b6"
+    "sha256": "9c9d461c58e4ce994f4e33aad8da0e8096eb423193c263f57c4b7c95e6f51166"
   },
-  "commit": "cf1c5fec8c096545041b0f4aab23b6fdbf36ee57",
+  "commit": "b39b2a66dcac91acca6fc7445c8ba83638db606c",
   "dependencies": {},
   "dirty": false,
   "entries": {
@@ -42,15 +42,15 @@
   "format": 1,
   "hosts": {
     "files": {
-      "native.c": "41790c2eed624555428d6a077ff905d7d6e7cceeb509807cc533d2fb3912d22e",
+      "native.c": "60a304fad428ce7e697ac9ef9add9ad499ddd6014eb399545191df1937065ec2",
       "service.json": "f89c5c093816ed9104ffc37786bf144804155457c190d2b7dc0f7fa80471d175"
     },
     "service": "service.json"
   },
   "name": "ziran/assets",
   "toolchain": {
-    "commit": "f8fec3a473e1a28fd75a97db0fb7801416b8885e",
-    "compiler_sha256": "52ae45408b2c76d76cae796829e852a606cd6381c60ad86050166521f27675f0",
+    "commit": "228c0359e4b04470554fd22543ed10c06c416f51",
+    "compiler_sha256": "92c603e3f1365203606878d9afd2947346f487a46ee66cd834b4427530241799",
     "repository": "ziran/tao",
     "ziran_sha256": "840363c61122ea2f83415205eb6d8d645bb4adc4c9b4e738528b6a0136156308"
   }
