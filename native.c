@@ -3,8 +3,8 @@
  * once, and adds them to the program's resources so every host decoder and
  * the audio module can use them like imported files.
  */
-#include "../host/services.h"
-#include "../../src/zx/json.h"
+#include "services.h"
+#include "zx/json.h"
 
 #include <stdio.h>
 #include <stdlib.h>

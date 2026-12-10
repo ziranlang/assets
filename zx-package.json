@@ -3,9 +3,12 @@
   "name": "ziran/assets",
   "description": "App files opened by path at run time for Tao applications.",
   "entries": {"assets": {"source": "assets.ts", "kind": "library"}},
-  "dependencies": {},
+  "dependencies": {
+    "ziran/host": "3e9b517b8be891b3f826fff16d326dacadeadf27"
+  },
   "hosts": {
     "service": "service.json",
+    "native": "native.json",
     "include": ["native.c"]
   }
 }
