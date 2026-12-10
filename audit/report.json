@@ -8,7 +8,7 @@
   "source_files": {
     "assets.ts": "6f81baf6e1b82839400357fb9a11b3226b2fa5e4180f43d773e57eb74da0d1bf",
     "client.c": "94e751c0287714af40cec77057b0ef334f34df1a7fade9b692c6f20271990ab6",
-    "native.c": "59b02f9563d90fef916b8d1f84acecd9d8ca87dbd2ebeaa991404bba03b8bd7d",
+    "native.c": "982836d6ed47ac579c393c0657e56b971fc824a2db98877331ff6f35c7a9df64",
     "native.json": "437b1f9d7a1d9fa275e04a86dae40ed9c3ef8f870bdc04ccd4ffa3f537f11904",
     "service.json": "f89c5c093816ed9104ffc37786bf144804155457c190d2b7dc0f7fa80471d175",
     "zx-package.json": "749df66f88a8896d47a46f2239750089efe45ed411edbc5f2ee8bdec162df640"
@@ -79,6 +79,15 @@
         "zx-package.json"
       ],
       "scope": "Compared dependency changes with the prior review and checked each new exact commit against its canonical module checkout. All other manifest fields and reviewed source fingerprints matched."
+    },
+    {
+      "reviewed_at": "2026-12-10",
+      "reviewer": "Claude-assisted internal review",
+      "source_commit": "2076c95ecfead726e9a8e4637293e2980e8d002b",
+      "files": [
+        "native.c"
+      ],
+      "scope": "Compared native.c with the preceding reviewed version. The only change is wording in one comment; no code, declaration or behavior changed. All other reviewed source fingerprints matched."
     }
   ]
 }
