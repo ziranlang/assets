@@ -11,7 +11,7 @@
     "native.c": "982836d6ed47ac579c393c0657e56b971fc824a2db98877331ff6f35c7a9df64",
     "native.json": "437b1f9d7a1d9fa275e04a86dae40ed9c3ef8f870bdc04ccd4ffa3f537f11904",
     "service.json": "f89c5c093816ed9104ffc37786bf144804155457c190d2b7dc0f7fa80471d175",
-    "zx-package.json": "b16fcfb2df3c7b3b6c5bc249cc82cf8b6ed8ad2651dfe2bf2c10a3c9cadfced5"
+    "zx-package.json": "ebc9726bdd1b02b88432504af2738aa32111fe0e424fe57910a944def7f04cad"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -97,6 +97,15 @@
         "zx-package.json"
       ],
       "scope": "Compared dependency changes with the prior review and checked each new exact commit against its canonical module checkout. All other manifest fields and reviewed source fingerprints matched."
+    },
+    {
+      "reviewed_at": "2026-12-10",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "3234c6e9ce7bcff6f2ab0c2866b291049f505d66",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Compared the exact dependency pins with their reviewed manifest and verified each new pin descends from the old pin in its canonical repository. The changed declarations are ziran/host. Other manifest fields and reviewed file fingerprints matched. This follow-up reviewed the manifest changes."
     }
   ]
 }
