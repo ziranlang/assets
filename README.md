@@ -5,7 +5,7 @@ pictures and sounds (picture books, narration). Paths are relative to the
 app's folder:
 
 ```ts
-import { asset, assetText } from "../../modules/assets/assets";
+import { asset, assetText } from "ziran/assets/assets";
 
 const page = asset("assets/pages/tiger.webp"); // use like an imported file
 const index = assetText("assets/speech.txt");
@@ -21,6 +21,12 @@ Recognized types: PNG, WebP, AVIF, Opus/Ogg, WAV, text and JSON; any other
 file opens as `application/octet-stream` bytes for a module that reads them
 (vector art, data). Files are up to 64 MiB (16 MiB for text).
 
-On Linux the native `assets` service reads below the entry's folder, which the
-Ziran compiler records in native builds. Packaged installs, the browser and
-Android are not implemented yet.
+The Linux host reads below the entry's folder, which the compiler records in
+native builds. Android registers the same reader.
+
+The browser host opens app paths under `assets/` from the deployed `assets/`
+directory next to the page. A preview host can set the `ziran-assets-base`
+meta element to the URL of that directory. The host reads each requested file
+on demand and shares its exact bytes with the program's resource table. Files
+outside that directory, including app-local private material, remain outside
+the browser asset capability.

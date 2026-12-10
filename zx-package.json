@@ -9,6 +9,6 @@
   "hosts": {
     "service": "service.json",
     "native": "native.json",
-    "include": ["native.c"]
+    "include": ["native.c", "paths.h"]
   }
 }

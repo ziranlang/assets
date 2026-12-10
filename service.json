@@ -10,5 +10,6 @@
     "sources": [
       "native.c"
     ]
-  }
+  },
+  "web": "web.ts"
 }

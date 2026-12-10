@@ -1,4 +1,7 @@
 #include "zx/json.h"
+#include "paths.h"
+
+#include <stdlib.h>
 
 static ZxValue field(ZxRuntime *r, ZxValue object, const char *key) {
   return zx_get(r, object, zx_utf8(r, key));
@@ -51,8 +54,21 @@ static ZxValue asset_text(ZxRuntime *r, ZxValue self, const ZxValue *args,
   return text.type == ZX_STRING ? text : zx_void();
 }
 
+static ZxValue path_mime(ZxRuntime *r, ZxValue self, const ZxValue *args,
+                         size_t count) {
+  (void)self;
+  if (count != 1 || !zx_asset_path_value(args[0])) {
+    return zx_void();
+  }
+  char *path = zx_to_utf8(r, args[0]);
+  ZxValue mime = zx_asset_path(path) ? zx_utf8(r, zx_asset_mime(path)) : zx_void();
+  free(path);
+  return mime;
+}
+
 void zx_assets_register(ZxRuntime *r, void *platform) {
   (void)platform;
   zx_register_native(r, "assets.asset", asset);
   zx_register_native(r, "assets.assetText", asset_text);
+  zx_register_native(r, "assets.pathMime", path_mime);
 }

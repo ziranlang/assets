@@ -5,6 +5,7 @@
  */
 #include "services.h"
 #include "zx/json.h"
+#include "paths.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,9 +13,6 @@
 
 /* Written into native builds by the Ziran compiler: the entry's folder. */
 extern const char zx_app_root[];
-
-#define MAX_FILE ((size_t)64 << 20)
-#define MAX_TEXT ((size_t)16 << 20)
 
 typedef struct Opened {
   char *path;
@@ -42,47 +40,6 @@ static int is(ZxValue value, const char *expected) {
     }
   }
   return 1;
-}
-
-/* A relative path of plain parts: no empty, "." or ".." parts and no
- * control bytes or backslashes. */
-static int safe(const char *path) {
-  if (!*path || *path == '/' || strlen(path) > 1024) {
-    return 0;
-  }
-  const char *part = path;
-  for (const char *c = path;; c++) {
-    if (*c == '/' || !*c) {
-      size_t length = (size_t)(c - part);
-      if (!length || (length == 1 && part[0] == '.') ||
-          (length == 2 && part[0] == '.' && part[1] == '.')) {
-        return 0;
-      }
-      if (!*c) {
-        return 1;
-      }
-      part = c + 1;
-    } else if ((unsigned char)*c < 32 || *c == '\\' || *c == 127) {
-      return 0;
-    }
-  }
-}
-
-static const char *mime_type(const char *path) {
-  static const struct {
-    const char *extension, *mime;
-  } types[] = {{".png", "image/png"},   {".webp", "image/webp"},
-               {".avif", "image/avif"}, {".opus", "audio/ogg"},
-               {".ogg", "audio/ogg"},   {".wav", "audio/wav"},
-               {".txt", "text/plain"},  {".json", "application/json"}};
-
-  const char *dot = strrchr(path, '.');
-  for (size_t i = 0; dot && i < sizeof types / sizeof *types; i++) {
-    if (!strcmp(dot, types[i].extension)) {
-      return types[i].mime;
-    }
-  }
-  return "application/octet-stream";
 }
 
 static unsigned char *read_file(const char *path, size_t limit, size_t *length) {
@@ -114,10 +71,7 @@ static unsigned char *read_file(const char *path, size_t limit, size_t *length) 
 
 static ZxValue open_asset(Assets *assets, const char *path) {
   ZxRuntime *runtime = assets->runtime;
-  const char *mime = mime_type(path);
-  if (!mime || !safe(path)) {
-    return zx_utf8(runtime, "{\"error\":\"path\"}");
-  }
+  const char *mime = zx_asset_mime(path);
   for (Opened *at = assets->opened; at; at = at->next) {
     if (!strcmp(at->path, path)) {
       char answer[128];
@@ -127,7 +81,7 @@ static ZxValue open_asset(Assets *assets, const char *path) {
     }
   }
   size_t length = 0;
-  unsigned char *bytes = read_file(path, MAX_FILE, &length);
+  unsigned char *bytes = read_file(path, ZX_ASSET_MAX_FILE, &length);
   if (!bytes) {
     return zx_utf8(runtime, "{\"error\":\"missing\"}");
   }
@@ -150,11 +104,11 @@ static ZxValue open_asset(Assets *assets, const char *path) {
 }
 
 static ZxValue text_asset(ZxRuntime *runtime, const char *path) {
-  if (!safe(path) || !mime_type(path) || strncmp(mime_type(path), "text/", 5)) {
+  if (strcmp(zx_asset_mime(path), "text/plain")) {
     return zx_utf8(runtime, "{\"error\":\"path\"}");
   }
   size_t length = 0;
-  unsigned char *bytes = read_file(path, MAX_TEXT, &length);
+  unsigned char *bytes = read_file(path, ZX_ASSET_MAX_TEXT, &length);
   if (!bytes) {
     return zx_utf8(runtime, "{\"error\":\"missing\"}");
   }
@@ -173,10 +127,14 @@ static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
   ZxValue request = field(runtime, zx_json_parse(runtime, input, 1), "value");
   ZxValue op = field(runtime, request, "op");
   ZxValue path_value = field(runtime, request, "path");
-  if (path_value.type != ZX_STRING) {
+  if (!zx_asset_path_value(path_value)) {
     return zx_utf8(runtime, "{\"error\":\"request\"}");
   }
   char *path = zx_to_utf8(runtime, path_value);
+  if (!zx_asset_path(path)) {
+    free(path);
+    return zx_utf8(runtime, "{\"error\":\"path\"}");
+  }
   ZxValue result = is(op, "open")   ? open_asset(assets, path)
                    : is(op, "text") ? text_asset(runtime, path)
                                     : zx_utf8(runtime, "{\"error\":\"request\"}");
