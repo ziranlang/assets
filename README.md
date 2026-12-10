@@ -22,5 +22,5 @@ file opens as `application/octet-stream` bytes for a module that reads them
 (vector art, data). Files are up to 64 MiB (16 MiB for text).
 
 On Linux the native `assets` service reads below the entry's folder, which the
-Tao compiler records in native builds. Packaged installs, the browser and
+Ziran compiler records in native builds. Packaged installs, the browser and
 Android are not implemented yet.

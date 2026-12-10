@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Written into native builds by the Tao compiler: the entry's folder. */
+/* Written into native builds by the Ziran compiler: the entry's folder. */
 extern const char zx_app_root[];
 
 #define MAX_FILE ((size_t)64 << 20)
