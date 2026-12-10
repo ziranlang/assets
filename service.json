@@ -1,4 +1,14 @@
 {
   "prepare": "zx_assets_prepare",
-  "native": {"sources": ["native.c"], "packages": []}
+  "native": {
+    "sources": [
+      "native.c"
+    ],
+    "packages": []
+  },
+  "android": {
+    "sources": [
+      "native.c"
+    ]
+  }
 }
