@@ -11,7 +11,7 @@
     "native.c": "59b02f9563d90fef916b8d1f84acecd9d8ca87dbd2ebeaa991404bba03b8bd7d",
     "native.json": "437b1f9d7a1d9fa275e04a86dae40ed9c3ef8f870bdc04ccd4ffa3f537f11904",
     "service.json": "f89c5c093816ed9104ffc37786bf144804155457c190d2b7dc0f7fa80471d175",
-    "zx-package.json": "83439737ceb706bdd20c976b5927aaa493b08dfadd492a5d4bddffaa708f8e7c"
+    "zx-package.json": "79adc63383c17d0a6bee507283b9b2ec2c012504b60b704d325b8c5e5279e311"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -60,5 +60,16 @@
     }
   ],
   "scope": "The typed client passes a relative path to the configured asset service and checks the returned text or resource fields. The Linux provider constrains path components, supported MIME types and individual file sizes. It caches opened resources by path in the runtime.",
-  "verification": "Local checks covered UTF-8 filenames, BOM, NUL, caching and Lua on Linux, nine browser protocol cases, and a typed client build for both Android ARM ABIs."
+  "verification": "Local checks covered UTF-8 filenames, BOM, NUL, caching and Lua on Linux, nine browser protocol cases, and a typed client build for both Android ARM ABIs.",
+  "follow_up_reviews": [
+    {
+      "reviewed_at": "2026-12-10",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "2e1bfa7cff1d0923f3e6ddb8b935388ffde5755e",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Compared the package description edit with the prior review. All other manifest fields and reviewed source fingerprints matched."
+    }
+  ]
 }
