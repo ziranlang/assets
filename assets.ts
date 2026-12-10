@@ -1,6 +1,6 @@
 import { parseJson } from "ziran";
 import type { Resource } from "ziran";
-import { service } from "ziran/host";
+import { service } from "ziran";
 
 /*
  * App files opened by path at run time, for apps whose data names thousands
