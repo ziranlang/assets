@@ -11,7 +11,7 @@
     "native.c": "59b02f9563d90fef916b8d1f84acecd9d8ca87dbd2ebeaa991404bba03b8bd7d",
     "native.json": "437b1f9d7a1d9fa275e04a86dae40ed9c3ef8f870bdc04ccd4ffa3f537f11904",
     "service.json": "f89c5c093816ed9104ffc37786bf144804155457c190d2b7dc0f7fa80471d175",
-    "zx-package.json": "79adc63383c17d0a6bee507283b9b2ec2c012504b60b704d325b8c5e5279e311"
+    "zx-package.json": "749df66f88a8896d47a46f2239750089efe45ed411edbc5f2ee8bdec162df640"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -70,6 +70,15 @@
         "zx-package.json"
       ],
       "scope": "Compared the package description edit with the prior review. All other manifest fields and reviewed source fingerprints matched."
+    },
+    {
+      "reviewed_at": "2026-12-10",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "3f81982562699130d9cba93e1b17eac319700d4b",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Compared dependency changes with the prior review and checked each new exact commit against its canonical module checkout. All other manifest fields and reviewed source fingerprints matched."
     }
   ]
 }
