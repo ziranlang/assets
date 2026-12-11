@@ -1,5 +1,7 @@
 type Resource = { mime: string; bytes: Uint8Array };
-type Host = { native: (name: string) => (path: string) => string | undefined };
+type Host = {
+  portable: (name: string) => (path: string) => string | undefined;
+};
 
 const prefix = "assets/";
 const missing = '{"error":"missing"}';
@@ -53,7 +55,7 @@ export function prepare(host: Host, resources: Resource[]) {
   const base = assetDirectory();
   const opened = new Map<string, number>();
   const text = new Map<string, string>();
-  let pathMime: ReturnType<Host["native"]> | undefined;
+  let pathMime: ReturnType<Host["portable"]> | undefined;
   return {
     call(request: string): string {
       if (typeof request !== "string" || request.length > 4096) {
@@ -71,7 +73,7 @@ export function prepare(host: Host, resources: Resource[]) {
         if (!path.startsWith(prefix) || path.length === prefix.length) {
           return badPath;
         }
-        pathMime ??= host.native("assets.pathMime");
+        pathMime ??= host.portable("zx_assets_path_mime");
         const mime = pathMime(path);
         if (mime === undefined || (query.op === "text" && mime !== "text/plain")) {
           return badPath;

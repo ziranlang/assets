@@ -1,74 +1,151 @@
-#include "zx/json.h"
-#include "paths.h"
+#include <stddef.h>
+#include <string.h>
+#include <ziran_value.h>
 
-#include <stdlib.h>
+#define ZX_ASSET_MAX_PATH 1024
 
-static ZxValue field(ZxRuntime *r, ZxValue object, const char *key) {
-  return zx_get(r, object, zx_utf8(r, key));
+static zx_value field(zx_value value, const char *name) {
+  return zxv_get(value, zxv_string(name));
 }
 
-static ZxValue request(ZxRuntime *r, const ZxValue *args, size_t count,
-                       const char *operation) {
-  if (count != 2) {
-    return zx_void();
+static int result_container(zx_value value) {
+  return zxv_is_array(value) ||
+         (!zxv_equal(value, zxv_null()) && !zxv_is_array(value) &&
+          zxv_equal(zxv_typeof(value), zxv_string("object")));
+}
+
+static zx_value request(zx_value transport, zx_value path, const char *operation) {
+  if (!zxv_is_string(path)) {
+    return zxv_undefined();
   }
-  ZxValue keys[] = {zx_utf8(r, "op"), zx_utf8(r, "path")};
-  ZxValue values[] = {zx_utf8(r, operation), zx_lua_text(r, args[1])};
-  ZxValue wire = zx_json_stringify(r, zx_object(r, keys, values, 2));
-  ZxValue reply = zx_call(r, args[0], &wire, 1);
-  if (reply.type != ZX_STRING) {
-    return zx_void();
+
+  zx_value body = zxv_object();
+  zxv_set(body, zxv_string("op"), zxv_string(operation));
+  zxv_set(body, zxv_string("path"), path);
+
+  zx_value reply = zxv_call1(transport, zxv_json_stringify(body));
+  if (!zxv_is_string(reply)) {
+    return zxv_undefined();
   }
-  ZxValue parsed = zx_json_parse(r, reply, 1);
-  ZxValue result = field(r, parsed, "value");
-  return (result.type == ZX_OBJECT || result.type == ZX_ARRAY) &&
-                 field(r, result, "error").type == ZX_VOID
+
+  zx_value parsed = zxv_json_parse_safe(reply);
+  zx_value result = field(parsed, "value");
+  return result_container(result) && zxv_equal(field(result, "error"), zxv_undefined())
              ? result
-             : zx_void();
+             : zxv_undefined();
 }
 
-static ZxValue asset(ZxRuntime *r, ZxValue self, const ZxValue *args, size_t count) {
-  (void)self;
-  ZxValue result = request(r, args, count, "open");
-  if (result.type == ZX_VOID) {
+static unsigned unit(zx_value path, double index) {
+  return (unsigned)zxv_char_code(path, index);
+}
+
+static int valid_path(zx_value path) {
+  if (!zxv_is_string(path)) {
+    return 0;
+  }
+
+  double length = zxv_length(path);
+  if (length == 0 || length > ZX_ASSET_MAX_PATH || unit(path, 0) == '/') {
+    return 0;
+  }
+
+  double part = 0;
+  for (double at = 0; at <= length; at++) {
+    unsigned code = at == length ? '/' : unit(path, at);
+    if (code != '/') {
+      if (code < 32 || code == '\\' || code == 127) {
+        return 0;
+      }
+      continue;
+    }
+
+    double size = at - part;
+    if (size == 0 || (size == 1 && unit(path, part) == '.') ||
+        (size == 2 && unit(path, part) == '.' && unit(path, part + 1) == '.')) {
+      return 0;
+    }
+    part = at + 1;
+  }
+  return 1;
+}
+
+static int suffix(zx_value path, double dot, const char *extension) {
+  double length = zxv_length(path), size = strlen(extension);
+  if (length - dot != size) {
+    return 0;
+  }
+  for (size_t at = 0; at < (size_t)size; at++) {
+    if (unit(path, dot + (double)at) != (unsigned)extension[at]) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+static const char *mime_for(zx_value path) {
+  double dot = -1;
+  for (double at = 0; at < zxv_length(path); at++) {
+    if (unit(path, at) == '.') {
+      dot = at;
+    }
+  }
+  if (dot < 0) {
+    return "application/octet-stream";
+  }
+  if (suffix(path, dot, ".png")) {
+    return "image/png";
+  }
+  if (suffix(path, dot, ".webp")) {
+    return "image/webp";
+  }
+  if (suffix(path, dot, ".avif")) {
+    return "image/avif";
+  }
+  if (suffix(path, dot, ".opus") || suffix(path, dot, ".ogg")) {
+    return "audio/ogg";
+  }
+  if (suffix(path, dot, ".wav")) {
+    return "audio/wav";
+  }
+  if (suffix(path, dot, ".txt")) {
+    return "text/plain";
+  }
+  if (suffix(path, dot, ".json")) {
+    return "application/json";
+  }
+  return "application/octet-stream";
+}
+
+zx_value zx_assets_asset(zx_value transport, zx_value path) {
+  zx_value result = request(transport, path, "open");
+  if (zxv_equal(result, zxv_undefined())) {
     return result;
   }
-  ZxValue resource = field(r, result, "resource");
-  ZxValue mime = field(r, result, "mime");
-  if (resource.type != ZX_NUMBER || mime.type != ZX_STRING) {
-    return zx_void();
+
+  zx_value resource = field(result, "resource"), mime = field(result, "mime");
+  if (!zxv_is_number(resource) || !zxv_is_string(mime)) {
+    return zxv_undefined();
   }
-  ZxValue keys[] = {zx_utf8(r, "__ziranResource"), zx_utf8(r, "mime")};
-  ZxValue values[] = {resource, mime};
-  return zx_object(r, keys, values, 2);
+
+  zx_value value = zxv_object();
+  zxv_set(value, zxv_string("__ziranResource"), resource);
+  zxv_set(value, zxv_string("mime"), mime);
+  return value;
 }
 
-static ZxValue asset_text(ZxRuntime *r, ZxValue self, const ZxValue *args,
-                          size_t count) {
-  (void)self;
-  ZxValue result = request(r, args, count, "text");
-  if (result.type == ZX_VOID) {
+zx_value zx_assets_asset_text(zx_value transport, zx_value path) {
+  zx_value result = request(transport, path, "text");
+  if (zxv_equal(result, zxv_undefined())) {
     return result;
   }
-  ZxValue text = field(r, result, "text");
-  return text.type == ZX_STRING ? text : zx_void();
+
+  zx_value text = field(result, "text");
+  return zxv_is_string(text) ? text : zxv_undefined();
 }
 
-static ZxValue path_mime(ZxRuntime *r, ZxValue self, const ZxValue *args,
-                         size_t count) {
-  (void)self;
-  if (count != 1 || !zx_asset_path_value(args[0])) {
-    return zx_void();
+zx_value zx_assets_path_mime(zx_value path) {
+  if (!valid_path(path)) {
+    return zxv_undefined();
   }
-  char *path = zx_to_utf8(r, args[0]);
-  ZxValue mime = zx_asset_path(path) ? zx_utf8(r, zx_asset_mime(path)) : zx_void();
-  free(path);
-  return mime;
-}
-
-void zx_assets_register(ZxRuntime *r, void *platform) {
-  (void)platform;
-  zx_register_native(r, "assets.asset", asset);
-  zx_register_native(r, "assets.assetText", asset_text);
-  zx_register_native(r, "assets.pathMime", path_mime);
+  return zxv_string(mime_for(path));
 }

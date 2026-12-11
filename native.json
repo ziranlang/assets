@@ -1,4 +1,0 @@
-{
-  "register": "zx_assets_register",
-  "sources": ["client.c"]
-}

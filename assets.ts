@@ -1,5 +1,6 @@
 import type { Resource } from "ziran";
-import { native, service } from "ziran";
+import { service } from "ziran";
+import { zx_assets_asset, zx_assets_asset_text } from "./client.c";
 
 /*
  * App files opened by path at run time, for apps whose data names thousands
@@ -11,14 +12,14 @@ import { native, service } from "ziran";
  */
 
 const host = service("assets");
-const readAsset: (
+const readAsset = zx_assets_asset as (
   transport: (request: string) => string | undefined,
   path: string
-) => Resource | undefined = native("assets.asset");
-const readText: (
+) => Resource | undefined;
+const readText = zx_assets_asset_text as (
   transport: (request: string) => string | undefined,
   path: string
-) => string | undefined = native("assets.assetText");
+) => string | undefined;
 
 /** The app file at PATH as a resource, or undefined when it is missing. */
 export function asset(path: string): Resource | undefined {
