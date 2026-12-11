@@ -39,13 +39,35 @@ static unsigned unit(zx_value path, double index) {
   return (unsigned)zxv_char_code(path, index);
 }
 
+static double encoded_length(zx_value path) {
+  double length = zxv_length(path), bytes = 0;
+  for (double at = 0; at < length; at++) {
+    unsigned code = unit(path, at);
+    if (code >= 0xd800 && code < 0xdc00 && at + 1 < length &&
+        unit(path, at + 1) >= 0xdc00 && unit(path, at + 1) < 0xe000) {
+      bytes += 4;
+      at++;
+    } else if (code >= 0xd800 && code < 0xe000) {
+      bytes += 3;
+    } else if (code < 0x80) {
+      bytes += 1;
+    } else if (code < 0x800) {
+      bytes += 2;
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+
 static int valid_path(zx_value path) {
   if (!zxv_is_string(path)) {
     return 0;
   }
 
   double length = zxv_length(path);
-  if (length == 0 || length > ZX_ASSET_MAX_PATH || unit(path, 0) == '/') {
+  if (length == 0 || length > ZX_ASSET_MAX_PATH ||
+      encoded_length(path) > ZX_ASSET_MAX_PATH || unit(path, 0) == '/') {
     return 0;
   }
 
