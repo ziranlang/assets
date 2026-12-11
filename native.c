@@ -1,7 +1,6 @@
 /*
- * The native assets service: reads app files below the app's folder, each
- * once, and adds them to the program's resources so every host decoder and
- * the audio module can use them like imported files.
+ * Load app files from the native host and add them to the program's
+ * resources so decoders and audio can use them like imported files.
  */
 #include "services.h"
 #include "zx/json.h"
@@ -11,8 +10,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef __ANDROID__
+#include <android/asset_manager_jni.h>
+#include "android.h"
+#else
 /* Written into native builds by the Ziran compiler: the entry's folder. */
 extern const char zx_app_root[];
+#endif
 
 typedef struct Opened {
   char *path;
@@ -23,6 +27,11 @@ typedef struct Opened {
 typedef struct {
   ZxRuntime *runtime;
   Opened *opened;
+#ifdef __ANDROID__
+  JavaVM *vm;
+  jobject android_assets;
+  AAssetManager *manager;
+#endif
 } Assets;
 
 static ZxValue field(ZxRuntime *runtime, ZxValue value, const char *name) {
@@ -42,7 +51,32 @@ static int is(ZxValue value, const char *expected) {
   return 1;
 }
 
-static unsigned char *read_file(const char *path, size_t limit, size_t *length) {
+static unsigned char *read_file(Assets *assets, const char *path, size_t limit,
+                                size_t *length) {
+#ifdef __ANDROID__
+  AAsset *file = assets->manager
+                     ? AAssetManager_open(assets->manager, path, AASSET_MODE_STREAMING)
+                     : NULL;
+  if (!file) {
+    return NULL;
+  }
+  off_t size = AAsset_getLength(file);
+  unsigned char *bytes =
+      size > 0 && (size_t)size <= limit ? malloc((size_t)size + 1) : NULL;
+  if (bytes) {
+    for (size_t offset = 0; offset < (size_t)size;) {
+      int count = AAsset_read(file, bytes + offset, (size_t)size - offset);
+      if (count <= 0) {
+        free(bytes);
+        bytes = NULL;
+        break;
+      }
+      offset += (size_t)count;
+    }
+  }
+  AAsset_close(file);
+#else
+  (void)assets;
   char full[4096];
   if (snprintf(full, sizeof full, "%s/%s", zx_app_root, path) >= (int)sizeof full) {
     return NULL;
@@ -62,6 +96,7 @@ static unsigned char *read_file(const char *path, size_t limit, size_t *length) 
     }
   }
   fclose(file);
+#endif
   if (bytes) {
     bytes[size] = 0;
     *length = (size_t)size;
@@ -81,7 +116,7 @@ static ZxValue open_asset(Assets *assets, const char *path) {
     }
   }
   size_t length = 0;
-  unsigned char *bytes = read_file(path, ZX_ASSET_MAX_FILE, &length);
+  unsigned char *bytes = read_file(assets, path, ZX_ASSET_MAX_FILE, &length);
   if (!bytes) {
     return zx_utf8(runtime, "{\"error\":\"missing\"}");
   }
@@ -103,12 +138,13 @@ static ZxValue open_asset(Assets *assets, const char *path) {
   return zx_utf8(runtime, answer);
 }
 
-static ZxValue text_asset(ZxRuntime *runtime, const char *path) {
+static ZxValue text_asset(Assets *assets, const char *path) {
+  ZxRuntime *runtime = assets->runtime;
   if (strcmp(zx_asset_mime(path), "text/plain")) {
     return zx_utf8(runtime, "{\"error\":\"path\"}");
   }
   size_t length = 0;
-  unsigned char *bytes = read_file(path, ZX_ASSET_MAX_TEXT, &length);
+  unsigned char *bytes = read_file(assets, path, ZX_ASSET_MAX_TEXT, &length);
   if (!bytes) {
     return zx_utf8(runtime, "{\"error\":\"missing\"}");
   }
@@ -136,7 +172,7 @@ static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
     return zx_utf8(runtime, "{\"error\":\"path\"}");
   }
   ZxValue result = is(op, "open")   ? open_asset(assets, path)
-                   : is(op, "text") ? text_asset(runtime, path)
+                   : is(op, "text") ? text_asset(assets, path)
                                     : zx_utf8(runtime, "{\"error\":\"request\"}");
   free(path);
   return result;
@@ -150,15 +186,62 @@ static void dispose(void *state) {
     free(assets->opened);
     assets->opened = next;
   }
+#ifdef __ANDROID__
+  if (assets->android_assets) {
+    JavaVM *vm = assets->vm;
+    JNIEnv *env = NULL;
+    int attached = (*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) == JNI_EDETACHED;
+    if (attached) {
+      (*vm)->AttachCurrentThread(vm, &env, NULL);
+    }
+    if (env) {
+      (*env)->DeleteGlobalRef(env, assets->android_assets);
+      if (attached) {
+        (*vm)->DetachCurrentThread(vm);
+      }
+    }
+  }
+#endif
   free(assets);
 }
 
+#ifdef __ANDROID__
+static void prepare_android(Assets *assets, ZxAndroidContext *context) {
+  JNIEnv *env = context ? context->env : NULL;
+  if (!env || !context->application || (*env)->GetJavaVM(env, &assets->vm) != JNI_OK) {
+    return;
+  }
+  jclass type = (*env)->GetObjectClass(env, context->application);
+  jmethodID get_assets =
+      type ? (*env)->GetMethodID(env, type, "getAssets",
+                                 "()Landroid/content/res/AssetManager;")
+           : NULL;
+  jobject manager =
+      get_assets ? (*env)->CallObjectMethod(env, context->application, get_assets)
+                 : NULL;
+  if ((*env)->ExceptionCheck(env)) {
+    (*env)->ExceptionClear(env);
+  } else if (manager) {
+    assets->android_assets = (*env)->NewGlobalRef(env, manager);
+    if (assets->android_assets) {
+      assets->manager = AAssetManager_fromJava(env, assets->android_assets);
+    }
+  }
+  (*env)->DeleteLocalRef(env, manager);
+  (*env)->DeleteLocalRef(env, type);
+}
+#endif
+
 void zx_assets_prepare(ZxRuntime *runtime, void *platform) {
-  (void)platform;
   Assets *assets = calloc(1, sizeof *assets);
   if (!assets) {
     zx_error("cannot allocate assets state");
   }
   assets->runtime = runtime;
+#ifdef __ANDROID__
+  prepare_android(assets, platform);
+#else
+  (void)platform;
+#endif
   zx_register_service(runtime, "assets", call, assets, dispose);
 }
