@@ -22,7 +22,9 @@ file opens as `application/octet-stream` bytes for a module that reads them
 (vector art, data). Files are up to 64 MiB (16 MiB for text).
 
 The Linux host reads below the entry's folder, which the compiler records in
-native builds. On Android, pass the directory to stage with
+native builds. An installed application started by `tools/open-app` reads
+below its current installed revision instead; `tools/install-app` copies the
+app's `assets/` folder there. On Android, pass the directory to stage with
 `ZIRAN_ANDROID_ASSETS`. Its contents are read from the APK using the same
 relative paths, so `asset("assets/pages/tiger.webp")` reads
 `assets/pages/tiger.webp` within the staged directory.

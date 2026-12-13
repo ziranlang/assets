@@ -14,6 +14,8 @@
 #include <android/asset_manager_jni.h>
 #include "android.h"
 #else
+#include <unistd.h>
+
 /* Written into native builds by the Ziran compiler: the entry's folder. */
 extern const char zx_app_root[];
 #endif
@@ -31,6 +33,8 @@ typedef struct {
   JavaVM *vm;
   jobject android_assets;
   AAssetManager *manager;
+#else
+  char root[4096];
 #endif
 } Assets;
 
@@ -76,9 +80,8 @@ static unsigned char *read_file(Assets *assets, const char *path, size_t limit,
   }
   AAsset_close(file);
 #else
-  (void)assets;
-  char full[4096];
-  if (snprintf(full, sizeof full, "%s/%s", zx_app_root, path) >= (int)sizeof full) {
+  char full[4096 + ZX_ASSET_MAX_PATH + 2];
+  if (snprintf(full, sizeof full, "%s/%s", assets->root, path) >= (int)sizeof full) {
     return NULL;
   }
   FILE *file = fopen(full, "rb");
@@ -230,6 +233,32 @@ static void prepare_android(Assets *assets, ZxAndroidContext *context) {
   (*env)->DeleteLocalRef(env, manager);
   (*env)->DeleteLocalRef(env, type);
 }
+#else
+/* tools/open-app starts an installed application with ZIRAN_INSTALLED_APP
+   set, and the runtime accepts only the verified UI of its current revision.
+   That revision holds the application's files next to the executable. A
+   build run from a checkout reads them from the entry's folder. */
+static void prepare_root(Assets *assets) {
+  const char *root = zx_app_root;
+  char program[sizeof assets->root];
+  if (getenv("ZIRAN_INSTALLED_APP")) {
+    ssize_t length = readlink("/proc/self/exe", program, sizeof program - 1);
+    if (length <= 0 || length >= (ssize_t)sizeof program - 1) {
+      zx_error("assets: cannot locate the installed application");
+    }
+    program[length] = 0;
+    char *slash = strrchr(program, '/');
+    if (!slash || slash == program) {
+      zx_error("assets: cannot locate the installed application");
+    }
+    *slash = 0;
+    root = program;
+  }
+  if (snprintf(assets->root, sizeof assets->root, "%s", root) >=
+      (int)sizeof assets->root) {
+    zx_error("assets: the application folder path is too long");
+  }
+}
 #endif
 
 void zx_assets_prepare(ZxRuntime *runtime, void *platform) {
@@ -242,6 +271,7 @@ void zx_assets_prepare(ZxRuntime *runtime, void *platform) {
   prepare_android(assets, platform);
 #else
   (void)platform;
+  prepare_root(assets);
 #endif
   zx_register_service(runtime, "assets", call, assets, dispose);
 }
