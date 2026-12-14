@@ -1,6 +1,7 @@
 {
   "format": 1,
   "name": "ziran/assets",
+  "license": "BSD-3-Clause",
   "description": "Open an app's pictures and sounds by path at run time.",
   "entries": { "assets": { "source": "assets.ts", "kind": "library" } },
   "dependencies": {
@@ -9,5 +10,6 @@
   "hosts": {
     "service": "service.json",
     "include": ["native.c", "paths.h"]
-  }
+  },
+  "assets": ["LICENSE"]
 }
