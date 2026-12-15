@@ -13,8 +13,13 @@ function assetDirectory(): URL {
     'meta[name="ziran-assets-base"]'
   );
   const base = new URL(configured?.content || "./assets/", document.baseURI);
+  // An installed extension can load its own bundled assets while offline.
+  const packaged =
+    base.protocol === "chrome-extension:" &&
+    base.host === location.host &&
+    base.protocol === location.protocol;
   if (
-    !["http:", "https:"].includes(base.protocol) ||
+    (!packaged && !["http:", "https:"].includes(base.protocol)) ||
     !base.pathname.endsWith("/") ||
     base.username ||
     base.password ||
