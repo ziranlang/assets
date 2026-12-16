@@ -236,12 +236,13 @@ static void prepare_android(Assets *assets, ZxAndroidContext *context) {
 #else
 /* tools/open-app starts an installed application with ZIRAN_INSTALLED_APP
    set, and the runtime accepts only the verified UI of its current revision.
-   That revision holds the application's files next to the executable. A
-   build run from a checkout reads them from the entry's folder. */
+   Standalone packages can explicitly use the same layout without claiming
+   a registered application identity. Development builds use the entry root. */
 static void prepare_root(Assets *assets) {
   const char *root = zx_app_root;
   char program[sizeof assets->root];
-  if (getenv("ZIRAN_INSTALLED_APP")) {
+  const char *beside = getenv("ZIRAN_ASSETS_BESIDE_EXECUTABLE");
+  if (getenv("ZIRAN_INSTALLED_APP") || (beside && !strcmp(beside, "1"))) {
     ssize_t length = readlink("/proc/self/exe", program, sizeof program - 1);
     if (length <= 0 || length >= (ssize_t)sizeof program - 1) {
       zx_error("assets: cannot locate the installed application");

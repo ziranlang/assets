@@ -24,7 +24,12 @@ file opens as `application/octet-stream` bytes for a module that reads them
 The Linux host reads below the entry's folder, which the compiler records in
 native builds. An installed application started by `tools/open-app` reads
 below its current installed revision instead; `tools/install-app` copies the
-app's `assets/` folder there. On Android, pass the directory to stage with
+app's `assets/` folder there. For standalone Linux packages, place `assets/`
+beside the executable and export `ZIRAN_ASSETS_BESIDE_EXECUTABLE=1` in the
+launcher. This selects that directory for all asset reads, independently of
+the working directory and without registering an installed application.
+
+On Android, pass the directory to stage with
 `ZIRAN_ANDROID_ASSETS`. Its contents are read from the APK using the same
 relative paths, so `asset("assets/pages/tiger.webp")` reads
 `assets/pages/tiger.webp` within the staged directory.
