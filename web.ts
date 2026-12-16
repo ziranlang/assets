@@ -56,12 +56,68 @@ function read(url: URL, limit: number): Uint8Array | undefined {
   return bytes;
 }
 
+// A page may preload a group of startup assets in one transfer. The first
+// line indexes the unmodified bytes that follow. Views share the same buffer.
+async function loadPack(url: URL, files: Map<string, Uint8Array>) {
+  const response = await fetch(url, { redirect: "error" });
+  if (response.status !== 200) {
+    throw Error(`Cannot open asset pack: ${response.status}`);
+  }
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const line = bytes.indexOf(10);
+  if (line <= 0) {
+    throw Error("Missing asset pack index");
+  }
+  const index = JSON.parse(
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, line))
+  );
+  let offset = line + 1;
+  if (!Array.isArray(index)) {
+    throw Error("Invalid asset pack index");
+  }
+  for (const entry of index) {
+    if (!Array.isArray(entry) || entry.length !== 2) {
+      throw Error("Invalid asset pack entry");
+    }
+    const [path, length] = entry;
+    if (
+      typeof path !== "string" ||
+      !path.startsWith(prefix) ||
+      files.has(path) ||
+      !Number.isSafeInteger(length) ||
+      length < 1 ||
+      length > 64 * 1024 * 1024 ||
+      offset + length > bytes.length
+    ) {
+      throw Error("Invalid asset pack contents");
+    }
+    files.set(path, bytes.subarray(offset, offset + length));
+    offset += length;
+  }
+  if (offset !== bytes.length) {
+    throw Error("Unexpected bytes after asset pack");
+  }
+}
+
 export function prepare(host: Host, resources: Resource[]) {
   const base = assetDirectory();
+  const packed = new Map<string, Uint8Array>();
   const opened = new Map<string, number>();
   const text = new Map<string, string>();
   let pathMime: ReturnType<Host["portable"]> | undefined;
   return {
+    start() {
+      const pack = document.querySelector<HTMLLinkElement>(
+        'link[rel="preload"][data-ziran-assets]'
+      );
+      if (pack) {
+        const url = new URL(pack.href);
+        if (!url.href.startsWith(base.href)) {
+          throw Error("Asset pack outside the assets directory");
+        }
+        return loadPack(url, packed);
+      }
+    },
     call(request: string): string {
       if (typeof request !== "string" || request.length > 4096) {
         return badRequest;
@@ -90,8 +146,8 @@ export function prepare(host: Host, resources: Resource[]) {
         if (query.op === "text") {
           let value = text.get(path);
           if (value === undefined) {
-            const bytes = read(url, 16 * 1024 * 1024);
-            if (!bytes) {
+            const bytes = packed.get(path) ?? read(url, 16 * 1024 * 1024);
+            if (!bytes || bytes.length > 16 * 1024 * 1024) {
               return missing;
             }
             value = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
@@ -103,7 +159,7 @@ export function prepare(host: Host, resources: Resource[]) {
         }
         let resource = opened.get(path);
         if (resource === undefined) {
-          const bytes = read(url, 64 * 1024 * 1024);
+          const bytes = packed.get(path) ?? read(url, 64 * 1024 * 1024);
           if (!bytes) {
             return missing;
           }
@@ -116,6 +172,7 @@ export function prepare(host: Host, resources: Resource[]) {
       }
     },
     dispose() {
+      packed.clear();
       opened.clear();
       text.clear();
     }

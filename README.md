@@ -35,3 +35,11 @@ meta element to the URL of that directory. The host reads each requested file
 on demand and shares its exact bytes with the program's resource table. Files
 outside that directory, including app-local private material, remain outside
 the browser asset capability.
+
+For a group of files needed together at startup, declare one
+`<link rel="preload" as="fetch" crossorigin data-ziran-assets href="./assets/start.pack">`.
+The pack belongs inside the configured assets directory. Its first line is a
+UTF-8 JSON array of `[path, byteLength]` pairs followed by LF, then each
+file's bytes in order. Use the same `assets/…` paths as `asset()` and
+`assetText()`. The host validates the pack before the program starts. Other
+files still open individually on demand.
