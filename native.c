@@ -3,7 +3,7 @@
  * resources so decoders and audio can use them like imported files.
  */
 #include "services.h"
-#include "zx/json.h"
+#include "../json/host.h"
 #include "paths.h"
 
 #include <stdio.h>
@@ -141,6 +141,16 @@ static ZxValue open_asset(Assets *assets, const char *path) {
   return zx_utf8(runtime, answer);
 }
 
+/* Replies are raw JSON data. A value with no RFC 8259 form is a defect in
+ * this provider: fail with its name instead of dropping it. */
+static ZxValue assets_wire(ZxRuntime *r, ZxValue data) {
+  ZiranJsonHostResult written = ziran_json_host_write(r, data);
+  if (written.error) {
+    zx_error("assets JSON data: %s", written.error);
+  }
+  return written.value;
+}
+
 static ZxValue text_asset(Assets *assets, const char *path) {
   ZxRuntime *runtime = assets->runtime;
   if (strcmp(zx_asset_mime(path), "text/plain")) {
@@ -155,7 +165,7 @@ static ZxValue text_asset(Assets *assets, const char *path) {
   ZxValue values[] = {zx_utf8_bytes(runtime, (const char *)bytes, length)};
   free(bytes);
   ZxValue reply = zx_object(runtime, keys, values, 1);
-  return zx_json_stringify(runtime, reply);
+  return assets_wire(runtime, reply);
 }
 
 static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
@@ -163,7 +173,7 @@ static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
   if (input.type != ZX_STRING || input.heap->length > 4096) {
     return zx_utf8(runtime, "{\"error\":\"request\"}");
   }
-  ZxValue request = field(runtime, zx_json_parse(runtime, input, 1), "value");
+  ZxValue request = ziran_json_host_read(runtime, input).value;
   ZxValue op = field(runtime, request, "op");
   ZxValue path_value = field(runtime, request, "path");
   if (!zx_asset_path_value(path_value)) {
