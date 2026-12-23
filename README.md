@@ -17,6 +17,11 @@ program resource. It returns `undefined` for a missing file or an unsafe
 path (absolute paths, empty, `.` or `..` parts, backslashes or control
 bytes). `assetText` returns a `.txt` file's UTF-8 text.
 
+A large file makes the program wait while it is read. `assetReady(path)` starts
+reading it beside the program and tells whether `asset(path)` can answer at once.
+Ask again on a later frame until it returns `true`; a missing file is ready too. In a
+browser it is always ready.
+
 Recognized types: PNG, WebP, AVIF, Opus/Ogg, WAV, text and JSON; any other
 file opens as `application/octet-stream` bytes for a module that reads them
 (vector art, data). Files are up to 64 MiB (16 MiB for text).

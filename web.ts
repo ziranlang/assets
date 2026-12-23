@@ -125,7 +125,7 @@ export function prepare(host: Host, resources: Resource[]) {
       try {
         const query = JSON.parse(request);
         if (
-          (query?.op !== "open" && query?.op !== "text") ||
+          (query?.op !== "open" && query?.op !== "ready" && query?.op !== "text") ||
           typeof query.path !== "string"
         ) {
           return badRequest;
@@ -138,6 +138,9 @@ export function prepare(host: Host, resources: Resource[]) {
         const mime = pathMime(path);
         if (mime === undefined || (query.op === "text" && mime !== "text/plain")) {
           return badPath;
+        }
+        if (query.op === "ready") {
+          return '{"ready":true}';
         }
         const url = new URL(
           path.slice(prefix.length).split("/").map(encodeURIComponent).join("/"),

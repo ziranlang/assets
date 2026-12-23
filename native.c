@@ -6,6 +6,7 @@
 #include "../json/host.h"
 #include "paths.h"
 
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,9 +27,21 @@ typedef struct Opened {
   struct Opened *next;
 } Opened;
 
-typedef struct {
+/* A file read beside the program. Its thread owns the bytes until DONE is set. */
+typedef struct Read {
+  struct Assets *assets;
+  char *path;
+  unsigned char *bytes;
+  size_t length;
+  pthread_t thread;
+  int done;
+  struct Read *next;
+} Read;
+
+typedef struct Assets {
   ZxRuntime *runtime;
   Opened *opened;
+  Read *reads;
 #ifdef __ANDROID__
   JavaVM *vm;
   jobject android_assets;
@@ -107,6 +120,73 @@ static unsigned char *read_file(Assets *assets, const char *path, size_t limit,
   return bytes;
 }
 
+static void *read_run(void *payload) {
+  Read *read = payload;
+  read->bytes = read_file(read->assets, read->path, ZX_ASSET_MAX_FILE, &read->length);
+  __atomic_store_n(&read->done, 1, __ATOMIC_RELEASE);
+  return NULL;
+}
+
+static void read_free(Read *read) {
+  free(read->path);
+  free(read->bytes);
+  free(read);
+}
+
+static Read *read_start(Assets *assets, const char *path) {
+  Read *read = calloc(1, sizeof *read);
+  if (!read) {
+    return NULL;
+  }
+  read->assets = assets;
+  read->path = strdup(path);
+  if (!read->path || pthread_create(&read->thread, NULL, read_run, read)) {
+    read_free(read);
+    return NULL;
+  }
+  read->next = assets->reads;
+  assets->reads = read;
+  return read;
+}
+
+/* Starts reading a file beside the program. The answer is ready once opening it no
+ * longer waits for the file, also when no thread can take it. */
+static ZxValue ready_asset(Assets *assets, const char *path) {
+  int ready = 0;
+  for (Opened *at = assets->opened; at && !ready; at = at->next) {
+    ready = !strcmp(at->path, path);
+  }
+  if (!ready) {
+    Read *read = assets->reads;
+    while (read && strcmp(read->path, path)) {
+      read = read->next;
+    }
+    if (!read) {
+      read = read_start(assets, path);
+    }
+    ready = !read || __atomic_load_n(&read->done, __ATOMIC_ACQUIRE);
+  }
+  return zx_utf8(assets->runtime, ready ? "{\"ready\":true}" : "{\"ready\":false}");
+}
+
+/* The bytes of a file, from its thread when it was asked about before. */
+static unsigned char *asset_bytes(Assets *assets, const char *path, size_t *length) {
+  for (Read **at = &assets->reads; *at; at = &(*at)->next) {
+    Read *read = *at;
+    if (strcmp(read->path, path)) {
+      continue;
+    }
+    pthread_join(read->thread, NULL);
+    unsigned char *bytes = read->bytes;
+    *length = read->length;
+    read->bytes = NULL;
+    *at = read->next;
+    read_free(read);
+    return bytes;
+  }
+  return read_file(assets, path, ZX_ASSET_MAX_FILE, length);
+}
+
 static ZxValue open_asset(Assets *assets, const char *path) {
   ZxRuntime *runtime = assets->runtime;
   const char *mime = zx_asset_mime(path);
@@ -119,7 +199,7 @@ static ZxValue open_asset(Assets *assets, const char *path) {
     }
   }
   size_t length = 0;
-  unsigned char *bytes = read_file(assets, path, ZX_ASSET_MAX_FILE, &length);
+  unsigned char *bytes = asset_bytes(assets, path, &length);
   if (!bytes) {
     return zx_utf8(runtime, "{\"error\":\"missing\"}");
   }
@@ -184,15 +264,22 @@ static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
     free(path);
     return zx_utf8(runtime, "{\"error\":\"path\"}");
   }
-  ZxValue result = is(op, "open")   ? open_asset(assets, path)
-                   : is(op, "text") ? text_asset(assets, path)
-                                    : zx_utf8(runtime, "{\"error\":\"request\"}");
+  ZxValue result = is(op, "open")    ? open_asset(assets, path)
+                   : is(op, "ready") ? ready_asset(assets, path)
+                   : is(op, "text")  ? text_asset(assets, path)
+                                     : zx_utf8(runtime, "{\"error\":\"request\"}");
   free(path);
   return result;
 }
 
 static void dispose(void *state) {
   Assets *assets = state;
+  while (assets->reads) {
+    Read *next = assets->reads->next;
+    pthread_join(assets->reads->thread, NULL);
+    read_free(assets->reads);
+    assets->reads = next;
+  }
   while (assets->opened) {
     Opened *next = assets->opened->next;
     free(assets->opened->path);

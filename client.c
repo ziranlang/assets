@@ -165,6 +165,12 @@ zx_value zx_assets_asset_text(zx_value transport, zx_value path) {
   return zxv_is_string(text) ? text : zxv_undefined();
 }
 
+zx_value zx_assets_ready(zx_value transport, zx_value path) {
+  zx_value result = request(transport, path, "ready");
+  return zxv_boolean(zxv_equal(result, zxv_undefined()) ||
+                     !zxv_equal(field(result, "ready"), zxv_boolean(0)));
+}
+
 zx_value zx_assets_path_mime(zx_value path) {
   if (!valid_path(path)) {
     return zxv_undefined();

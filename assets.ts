@@ -1,6 +1,6 @@
 import type { Resource } from "ziran";
 import { service } from "ziran";
-import { zx_assets_asset, zx_assets_asset_text } from "./client.c";
+import { zx_assets_asset, zx_assets_asset_text, zx_assets_ready } from "./client.c";
 
 /*
  * App files opened by path at run time, for apps whose data names thousands
@@ -24,6 +24,15 @@ const readText = zx_assets_asset_text as (
 /** The app file at PATH as a resource, or undefined when it is missing. */
 export function asset(path: string): Resource | undefined {
   return readAsset(host, path);
+}
+
+/**
+ * Whether asset(path) answers without waiting for the file. The first call starts
+ * reading it beside the program, so a page can appear before its large files. Ask again
+ * on a later frame; a missing file is ready too.
+ */
+export function assetReady(path: string): boolean {
+  return zx_assets_ready(host, path);
 }
 
 /** The UTF-8 text of the app file at PATH, or undefined when it is missing. */
