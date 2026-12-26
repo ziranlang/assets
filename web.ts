@@ -131,6 +131,9 @@ export function prepare(host: Host, resources: Resource[]) {
     'meta[name="ziran-image-assets"][content="deferred"]'
   );
   const packed = new Map<string, Uint8Array>();
+  const pending = new Set<string>();
+  const failed = new Set<string>();
+  const lifetime = new AbortController();
   const opened = new Map<string, number>();
   const text = new Map<string, string>();
   let pathMime: ReturnType<Host["portable"]> | undefined;
@@ -168,13 +171,46 @@ export function prepare(host: Host, resources: Resource[]) {
         if (mime === undefined || (query.op === "text" && mime !== "text/plain")) {
           return badPath;
         }
-        if (query.op === "ready") {
-          return '{"ready":true}';
-        }
         const url = new URL(
           path.slice(prefix.length).split("/").map(encodeURIComponent).join("/"),
           base
         );
+        if (query.op === "ready") {
+          if (
+            packed.has(path) ||
+            opened.has(path) ||
+            text.has(path) ||
+            failed.has(path)
+          ) {
+            return '{"ready":true}';
+          }
+          if (!pending.has(path)) {
+            pending.add(path);
+            fetch(url, { redirect: "error", signal: lifetime.signal })
+              .then(async (response) => {
+                if (
+                  response.status !== 200 ||
+                  response.url !== url.href ||
+                  response.headers
+                    .get("Content-Type")
+                    ?.toLowerCase()
+                    .startsWith("text/html")
+                ) {
+                  throw Error("Missing asset");
+                }
+                const bytes = new Uint8Array(await response.arrayBuffer());
+                if (!bytes.length || bytes.length > 64 * 1024 * 1024)
+                  throw Error("Invalid asset size");
+                if (!lifetime.signal.aborted) packed.set(path, bytes);
+              })
+              .catch(() => {
+                if (!lifetime.signal.aborted) failed.add(path);
+              })
+              .finally(() => pending.delete(path));
+          }
+          return '{"ready":false}';
+        }
+        if (failed.has(path)) return missing;
         if (query.op === "text") {
           let value = text.get(path);
           if (value === undefined) {
@@ -208,6 +244,9 @@ export function prepare(host: Host, resources: Resource[]) {
       }
     },
     dispose() {
+      lifetime.abort();
+      failed.clear();
+      pending.clear();
       packed.clear();
       opened.clear();
       text.clear();

@@ -35,3 +35,35 @@ test("deferred image measurement and decoding share one asynchronous read", asyn
   assert.equal(reads, 1);
   service.dispose();
 });
+
+test("ready starts one read and settles for both available and missing files", async () => {
+  globalThis.document = {
+    baseURI: "https://dejungle.si/books/",
+    querySelector: () => null
+  };
+  let reads = 0;
+  globalThis.fetch = async (url) => {
+    reads++;
+    return {
+      status: url.pathname.endsWith("missing.txt") ? 404 : 200,
+      url: url.href,
+      headers: new Headers(),
+      arrayBuffer: async () => new TextEncoder().encode("hello").buffer
+    };
+  };
+  const service = prepare({ portable: () => () => "text/plain" }, []);
+  for (const file of ["speech", "missing"]) {
+    const call = (op) =>
+      JSON.parse(service.call(JSON.stringify({ op, path: `assets/${file}.txt` })));
+    assert.equal(call("ready").ready, false);
+    assert.equal(call("ready").ready, false);
+    await new Promise(setImmediate);
+    assert.equal(call("ready").ready, true);
+    assert.deepEqual(
+      call("text"),
+      file === "speech" ? { text: "hello" } : { error: "missing" }
+    );
+  }
+  assert.equal(reads, 2);
+  service.dispose();
+});
