@@ -53,3 +53,10 @@ UTF-8 JSON array of `[path, byteLength]` pairs followed by LF, then each
 file's bytes in order. Use the same `assets/…` paths as `asset()` and
 `assetText()`. The host validates the pack before the program starts. Other
 files still open individually on demand.
+
+For apps that use unpacked image assets exclusively for ZX UI display,
+`<meta name="ziran-image-assets" content="deferred">` lets the web renderer
+fetch each image asynchronously when it needs dimensions or pixels. Both
+operations share one request. Missing files are reported at decode time.
+Leave this mode off if the app reads image bytes or passes them to another
+service. Packed files, audio and text keep their usual byte access.

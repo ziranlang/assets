@@ -1,4 +1,4 @@
-type Resource = { mime: string; bytes: Uint8Array };
+type Resource = { mime: string; bytes: Uint8Array; imageBlob?: () => Promise<Blob> };
 type Host = {
   portable: (name: string) => (path: string) => string | undefined;
 };
@@ -99,8 +99,37 @@ async function loadPack(url: URL, files: Map<string, Uint8Array>) {
   }
 }
 
+// The UI can request dimensions and pixels independently. Share the transfer
+// and retain the encoded blob for later texture eviction and context recovery.
+function picture(url: URL, mime: string): Resource {
+  let pending: Promise<Blob> | undefined;
+  async function load() {
+    const response = await fetch(url, { redirect: "error" });
+    if (
+      response.status !== 200 ||
+      response.url !== url.href ||
+      response.headers.get("Content-Type")?.toLowerCase().startsWith("text/html")
+    ) {
+      throw Error("Missing picture");
+    }
+    const blob = await response.blob();
+    if (!blob.size || blob.size > 64 * 1024 * 1024) {
+      throw Error("Invalid picture size");
+    }
+    return blob.slice(0, blob.size, mime);
+  }
+  return {
+    mime,
+    bytes: new TextEncoder().encode(url.href),
+    imageBlob: () => (pending ??= load())
+  };
+}
+
 export function prepare(host: Host, resources: Resource[]) {
   const base = assetDirectory();
+  const deferred = document.querySelector(
+    'meta[name="ziran-image-assets"][content="deferred"]'
+  );
   const packed = new Map<string, Uint8Array>();
   const opened = new Map<string, number>();
   const text = new Map<string, string>();
@@ -162,11 +191,15 @@ export function prepare(host: Host, resources: Resource[]) {
         }
         let resource = opened.get(path);
         if (resource === undefined) {
-          const bytes = packed.get(path) ?? read(url, 64 * 1024 * 1024);
-          if (!bytes) {
-            return missing;
+          if (deferred && mime.startsWith("image/") && !packed.has(path)) {
+            resource = resources.push(picture(url, mime)) - 1;
+          } else {
+            const bytes = packed.get(path) ?? read(url, 64 * 1024 * 1024);
+            if (!bytes) {
+              return missing;
+            }
+            resource = resources.push({ mime, bytes }) - 1;
           }
-          resource = resources.push({ mime, bytes }) - 1;
           opened.set(path, resource);
         }
         return JSON.stringify({ resource, mime });
