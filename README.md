@@ -60,3 +60,15 @@ fetch each image asynchronously when it needs dimensions or pixels. Both
 operations share one request. Missing files are reported at decode time.
 Leave this mode off if the app reads image bytes or passes them to another
 service. Packed files, audio and text keep their usual byte access.
+
+For deferred images used together after startup, list their packs in the page.
+
+```html
+<script type="application/json" data-ziran-image-packs>
+{"./assets/forest.pack":["assets/tree.avif","assets/bird.avif"]}
+</script>
+```
+
+Use the same binary format as the startup pack. The first request for a member
+loads the group once. Unvisited groups stay on disk. Each image path must belong
+to a single group, and pack URLs must stay inside the assets directory.

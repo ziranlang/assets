@@ -58,8 +58,8 @@ function read(url: URL, limit: number): Uint8Array | undefined {
 
 // A page may preload a group of startup assets in one transfer. The first
 // line indexes the unmodified bytes that follow. Views share the same buffer.
-async function loadPack(url: URL, files: Map<string, Uint8Array>) {
-  const response = await fetch(url, { redirect: "error" });
+async function loadPack(url: URL, files: Map<string, Uint8Array>, signal: AbortSignal) {
+  const response = await fetch(url, { redirect: "error", signal });
   if (response.status !== 200) {
     throw Error(`Cannot open asset pack: ${response.status}`);
   }
@@ -99,11 +99,44 @@ async function loadPack(url: URL, files: Map<string, Uint8Array>) {
   }
 }
 
+type ImageRead = () => Promise<Uint8Array<ArrayBuffer>>;
+
+// An unopened group costs just its index. Concurrent requests for any of its
+// pictures share the transfer and only see bytes after the whole pack validates.
+function imagePacks(base: URL, signal: AbortSignal) {
+  const groups = new Map<string, ImageRead>();
+  const manifest = document.querySelector(
+    'script[type="application/json"][data-ziran-image-packs]'
+  );
+  if (!manifest) return groups;
+  for (const [href, paths] of Object.entries(JSON.parse(manifest.textContent!))) {
+    const url = new URL(href, document.baseURI);
+    if (!url.href.startsWith(base.href) || !Array.isArray(paths)) {
+      throw Error("Invalid image pack location or index");
+    }
+    const files = new Map<string, Uint8Array<ArrayBuffer>>();
+    let loading: Promise<void> | undefined;
+    for (const path of paths) {
+      if (typeof path !== "string" || !path.startsWith(prefix) || groups.has(path)) {
+        throw Error("Invalid or duplicate image path");
+      }
+      groups.set(path, async () => {
+        await (loading ??= loadPack(url, files, signal));
+        const bytes = files.get(path);
+        if (!bytes) throw Error("Missing packed image");
+        return bytes;
+      });
+    }
+  }
+  return groups;
+}
+
 // The UI can request dimensions and pixels independently. Share the transfer
 // and retain the encoded blob for later texture eviction and context recovery.
-function picture(url: URL, mime: string): Resource {
+function picture(url: URL, mime: string, readPacked?: ImageRead): Resource {
   let pending: Promise<Blob> | undefined;
   async function load() {
+    if (readPacked) return new Blob([await readPacked()], { type: mime });
     const response = await fetch(url, { redirect: "error" });
     if (
       response.status !== 200 ||
@@ -134,6 +167,7 @@ export function prepare(host: Host, resources: Resource[]) {
   const pending = new Set<string>();
   const failed = new Set<string>();
   const lifetime = new AbortController();
+  const groups = deferred ? imagePacks(base, lifetime.signal) : undefined;
   const opened = new Map<string, number>();
   const text = new Map<string, string>();
   let pathMime: ReturnType<Host["portable"]> | undefined;
@@ -147,7 +181,7 @@ export function prepare(host: Host, resources: Resource[]) {
         if (!url.href.startsWith(base.href)) {
           throw Error("Asset pack outside the assets directory");
         }
-        return loadPack(url, packed);
+        return loadPack(url, packed, lifetime.signal);
       }
     },
     call(request: string): string {
@@ -175,6 +209,7 @@ export function prepare(host: Host, resources: Resource[]) {
           path.slice(prefix.length).split("/").map(encodeURIComponent).join("/"),
           base
         );
+        const readPacked = mime.startsWith("image/") ? groups?.get(path) : undefined;
         if (query.op === "ready") {
           if (
             packed.has(path) ||
@@ -186,19 +221,25 @@ export function prepare(host: Host, resources: Resource[]) {
           }
           if (!pending.has(path)) {
             pending.add(path);
-            fetch(url, { redirect: "error", signal: lifetime.signal })
-              .then(async (response) => {
-                if (
-                  response.status !== 200 ||
-                  response.url !== url.href ||
-                  response.headers
-                    .get("Content-Type")
-                    ?.toLowerCase()
-                    .startsWith("text/html")
-                ) {
-                  throw Error("Missing asset");
-                }
-                const bytes = new Uint8Array(await response.arrayBuffer());
+            const readBytes = readPacked
+              ? readPacked()
+              : fetch(url, { redirect: "error", signal: lifetime.signal }).then(
+                  async (response) => {
+                    if (
+                      response.status !== 200 ||
+                      response.url !== url.href ||
+                      response.headers
+                        .get("Content-Type")
+                        ?.toLowerCase()
+                        .startsWith("text/html")
+                    ) {
+                      throw Error("Missing asset");
+                    }
+                    return new Uint8Array(await response.arrayBuffer());
+                  }
+                );
+            readBytes
+              .then((bytes) => {
                 if (!bytes.length || bytes.length > 64 * 1024 * 1024)
                   throw Error("Invalid asset size");
                 if (!lifetime.signal.aborted) packed.set(path, bytes);
@@ -228,7 +269,7 @@ export function prepare(host: Host, resources: Resource[]) {
         let resource = opened.get(path);
         if (resource === undefined) {
           if (deferred && mime.startsWith("image/") && !packed.has(path)) {
-            resource = resources.push(picture(url, mime)) - 1;
+            resource = resources.push(picture(url, mime, readPacked)) - 1;
           } else {
             const bytes = packed.get(path) ?? read(url, 64 * 1024 * 1024);
             if (!bytes) {
@@ -245,6 +286,7 @@ export function prepare(host: Host, resources: Resource[]) {
     },
     dispose() {
       lifetime.abort();
+      groups?.clear();
       failed.clear();
       pending.clear();
       packed.clear();
