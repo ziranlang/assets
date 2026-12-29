@@ -6,7 +6,7 @@
   "description": "Open an app's pictures and sounds by path at run time.",
   "entries": { "assets": { "source": "assets.ts", "kind": "library" } },
   "dependencies": {
-    "ziran/host": "d8b229f7da9dfaab612b208c36c302f24ef3ba05",
+    "ziran/host": "2147084140d09bd51f3e7558851216e777e66f19",
     "ziran/json": "e08032c50a003dc8671d9569d7e96a2fa93c32f9"
   },
   "hosts": {
