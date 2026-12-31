@@ -54,6 +54,10 @@ file's bytes in order. Use the same `assets/…` paths as `asset()` and
 `assetText()`. The host validates the pack before the program starts. Other
 files still open individually on demand.
 
+Run `python3 pack.py assets start.pack` to pack a directory. Put the output
+outside the input tree, then stage it as `assets/start.pack`. Each file must be
+nonempty and at most 64 MiB. The writer rejects links and unsafe names.
+
 For apps that use unpacked image assets exclusively for ZX UI display,
 `<meta name="ziran-image-assets" content="deferred">` lets the web renderer
 fetch each image asynchronously when it needs dimensions or pixels. Both
