@@ -255,6 +255,22 @@ static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
   }
   ZxValue request = ziran_json_host_read(runtime, input).value;
   ZxValue op = field(runtime, request, "op");
+  if (is(op, "resourceText")) {
+    ZxValue id = field(runtime, request, "resource");
+    if (id.type != ZX_NUMBER ||
+        !(id.number >= 0 && id.number < runtime->program.resource_count) ||
+        id.number != (uint32_t)id.number) {
+      return zx_utf8(runtime, "{\"error\":\"request\"}");
+    }
+    const ZxResource *resource = &runtime->program.resources[(uint32_t)id.number];
+    if (strcmp(resource->mime, "text/plain") || resource->length > ZX_ASSET_MAX_TEXT) {
+      return zx_utf8(runtime, "{\"error\":\"request\"}");
+    }
+    ZxValue key = zx_utf8(runtime, "text");
+    ZxValue value =
+        zx_utf8_bytes(runtime, (const char *)resource->bytes, resource->length);
+    return assets_wire(runtime, zx_object(runtime, &key, &value, 1));
+  }
   ZxValue path_value = field(runtime, request, "path");
   if (!zx_asset_path_value(path_value)) {
     return zx_utf8(runtime, "{\"error\":\"request\"}");

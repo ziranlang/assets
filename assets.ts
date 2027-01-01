@@ -1,6 +1,11 @@
 import type { Resource } from "ziran";
 import { service } from "ziran";
-import { zx_assets_asset, zx_assets_asset_text, zx_assets_ready } from "./client.c";
+import {
+  zx_assets_asset,
+  zx_assets_asset_text,
+  zx_assets_ready,
+  zx_assets_resource_text
+} from "./client.c";
 
 /*
  * App files opened by path at run time, for apps whose data names thousands
@@ -38,4 +43,9 @@ export function assetReady(path: string): boolean {
 /** The UTF-8 text of the app file at PATH, or undefined when it is missing. */
 export function assetText(path: string): string | undefined {
   return readText(host, path);
+}
+
+/** Decode a .txt?resource from the current ZX image without file or network I/O. */
+export function resourceText(resource: Resource): string {
+  return zx_assets_resource_text(host, resource);
 }

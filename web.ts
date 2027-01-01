@@ -108,7 +108,9 @@ function imagePacks(base: URL, signal: AbortSignal) {
   const manifest = document.querySelector(
     'script[type="application/json"][data-ziran-image-packs]'
   );
-  if (!manifest) return groups;
+  if (!manifest) {
+    return groups;
+  }
   for (const [href, paths] of Object.entries(JSON.parse(manifest.textContent!))) {
     const url = new URL(href, document.baseURI);
     if (!url.href.startsWith(base.href) || !Array.isArray(paths)) {
@@ -123,7 +125,9 @@ function imagePacks(base: URL, signal: AbortSignal) {
       groups.set(path, async () => {
         await (loading ??= loadPack(url, files, signal));
         const bytes = files.get(path);
-        if (!bytes) throw Error("Missing packed image");
+        if (!bytes) {
+          throw Error("Missing packed image");
+        }
         return bytes;
       });
     }
@@ -136,7 +140,9 @@ function imagePacks(base: URL, signal: AbortSignal) {
 function picture(url: URL, mime: string, readPacked?: ImageRead): Resource {
   let pending: Promise<Blob> | undefined;
   async function load() {
-    if (readPacked) return new Blob([await readPacked()], { type: mime });
+    if (readPacked) {
+      return new Blob([await readPacked()], { type: mime });
+    }
     const response = await fetch(url, { redirect: "error" });
     if (
       response.status !== 200 ||
@@ -190,6 +196,20 @@ export function prepare(host: Host, resources: Resource[]) {
       }
       try {
         const query = JSON.parse(request);
+        if (query?.op === "resourceText") {
+          if (!Number.isInteger(query.resource)) {
+            return badRequest;
+          }
+          const item = resources[query.resource];
+          if (item?.mime !== "text/plain" || item.bytes.length > 16 * 1024 * 1024) {
+            return badRequest;
+          }
+          return JSON.stringify({
+            text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+              item.bytes
+            )
+          });
+        }
         if (
           (query?.op !== "open" && query?.op !== "ready" && query?.op !== "text") ||
           typeof query.path !== "string"
@@ -240,18 +260,25 @@ export function prepare(host: Host, resources: Resource[]) {
                 );
             readBytes
               .then((bytes) => {
-                if (!bytes.length || bytes.length > 64 * 1024 * 1024)
+                if (!bytes.length || bytes.length > 64 * 1024 * 1024) {
                   throw Error("Invalid asset size");
-                if (!lifetime.signal.aborted) packed.set(path, bytes);
+                }
+                if (!lifetime.signal.aborted) {
+                  packed.set(path, bytes);
+                }
               })
               .catch(() => {
-                if (!lifetime.signal.aborted) failed.add(path);
+                if (!lifetime.signal.aborted) {
+                  failed.add(path);
+                }
               })
               .finally(() => pending.delete(path));
           }
           return '{"ready":false}';
         }
-        if (failed.has(path)) return missing;
+        if (failed.has(path)) {
+          return missing;
+        }
         if (query.op === "text") {
           let value = text.get(path);
           if (value === undefined) {

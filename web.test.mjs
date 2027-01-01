@@ -72,9 +72,12 @@ function deferredGroups(index) {
   globalThis.document = {
     baseURI: "https://dejungle.si/books/",
     querySelector(selector) {
-      if (selector.includes("ziran-image-assets")) return {};
-      if (selector.includes("data-ziran-image-packs"))
+      if (selector.includes("ziran-image-assets")) {
+        return {};
+      }
+      if (selector.includes("data-ziran-image-packs")) {
         return { textContent: JSON.stringify(index) };
+      }
       return null;
     }
   };
@@ -128,4 +131,20 @@ test("deferred packs reject foreign paths, duplicates and incomplete content", a
     await assert.rejects(image(file).imageBlob(), /asset pack|packed image/);
     service.dispose();
   }
+});
+
+test("resource text uses only the referenced UTF-8 bytes in the image", () => {
+  globalThis.document = { baseURI: "https://example.org/", querySelector: () => null };
+  const bytes = new TextEncoder().encode("\uFEFFسلام 🌍\0");
+  const service = prepare({}, [
+    { mime: "text/plain", bytes },
+    { mime: "image/png", bytes }
+  ]);
+  const read = (resource) =>
+    JSON.parse(service.call(JSON.stringify({ op: "resourceText", resource })));
+  assert.deepEqual(read(0), { text: "\uFEFFسلام 🌍\0" });
+  for (const id of [1, -1, 0.5, "0", null, 2]) {
+    assert.equal(read(id).error, "request");
+  }
+  service.dispose();
 });

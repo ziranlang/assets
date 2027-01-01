@@ -17,6 +17,11 @@ program resource. It returns `undefined` for a missing file or an unsafe
 path (absolute paths, empty, `.` or `..` parts, backslashes or control
 bytes). `assetText` returns a `.txt` file's UTF-8 text.
 
+For text bundled in the image, use `import words from "./words.txt?resource"`
+and call `resourceText(words)` when needed. This decodes up to 16 MiB of UTF-8
+from the image without opening a file or URL. It throws for an invalid handle or
+wrong media type. Ordinary `.txt` imports remain strings.
+
 A large file makes the program wait while it is read. `assetReady(path)` starts
 reading it beside the program and tells whether `asset(path)` can answer at once.
 Ask again on a later frame until it returns `true`; a missing file is ready too. In a

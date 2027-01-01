@@ -15,13 +15,14 @@ static int result_container(zx_value value) {
 }
 
 static zx_value request(zx_value transport, zx_value path, const char *operation) {
-  if (!zxv_is_string(path)) {
+  int embedded = !strcmp(operation, "resourceText");
+  if (embedded ? !zxv_is_number(path) : !zxv_is_string(path)) {
     return zxv_undefined();
   }
 
   zx_value body = zxv_object();
   zxv_set(body, zxv_string("op"), zxv_string(operation));
-  zxv_set(body, zxv_string("path"), path);
+  zxv_set(body, zxv_string(embedded ? "resource" : "path"), path);
 
   zx_value reply = zxv_call1(transport, zxv_json_stringify(body));
   if (!zxv_is_string(reply)) {
@@ -176,4 +177,17 @@ zx_value zx_assets_path_mime(zx_value path) {
     return zxv_undefined();
   }
   return zxv_string(mime_for(path));
+}
+
+zx_value zx_assets_resource_text(zx_value transport, zx_value resource) {
+  zx_value result =
+      request(transport, field(resource, "__ziranResource"), "resourceText");
+  if (!zxv_equal(result, zxv_undefined())) {
+    zx_value text = field(result, "text");
+    if (zxv_is_string(text)) {
+      return text;
+    }
+  }
+  zxv_throw(zxv_string("Cannot read embedded UTF-8 text"));
+  return zxv_undefined();
 }
